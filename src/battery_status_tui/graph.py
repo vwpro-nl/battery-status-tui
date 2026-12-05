@@ -598,7 +598,7 @@ def _power_token(current: Measurement | None, decimals: int = 1) -> str:
 
 def title_line(
     current: Measurement, power_profile: str | None = None, now_col: int = NOW_INDEX,
-    heading: str = "BATTERY", presentation_direction: str | None = None,
+    heading: str = "BATTERY STATUS", presentation_direction: str | None = None,
     diagnostic_power: tuple[Measurement, Measurement | None, Measurement | None] | None = None,
     show_persisted_power: bool = False, show_weighted_power: bool = False,
     power_decimals: int = 1,
@@ -635,6 +635,10 @@ def title_line(
     if indicator_color:
         indicator_column = end + 1
         end = indicator_column + 1
+    # A long power readout (three diagnostic tokens) leaves room for one word only:
+    # keep the first word of the heading rather than let the wattage overwrite it.
+    if wattage_start < len(heading) + 1 and " " in heading:
+        heading = heading.split(" ", 1)[0]
     canvas = [" "] * end
     _put(canvas, 0, heading)
     _put(canvas, wattage_start, wattage)
@@ -672,7 +676,7 @@ def render_dashboard(
     sleep_intervals: Sequence[SleepInterval] = (),
     health_percent: float | None = None,
     power_profile: str | None = None,
-    heading: str = "BATTERY",
+    heading: str = "BATTERY STATUS",
     unknown_intervals: Sequence[SleepInterval] = (),
     title_current: Measurement | None = None,
     presentation_direction: str | None = None,

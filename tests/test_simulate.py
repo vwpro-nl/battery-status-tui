@@ -91,11 +91,11 @@ class HeadingTests(unittest.TestCase):
         self.assertTrue(output.startswith("SIMULATION"))
         self.assertNotIn("BATTERY", output)
 
-    def test_production_dashboard_heading_default_is_battery(self):
+    def test_production_dashboard_heading_default_is_battery_status(self):
         self.assertEqual(inspect.signature(graph.render_dashboard)
-                         .parameters["heading"].default, "BATTERY")
+                         .parameters["heading"].default, "BATTERY STATUS")
         self.assertEqual(inspect.signature(graph.title_line)
-                         .parameters["heading"].default, "BATTERY")
+                         .parameters["heading"].default, "BATTERY STATUS")
 
 
 class SyntheticModeTests(unittest.TestCase):

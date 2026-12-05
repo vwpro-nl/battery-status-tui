@@ -262,6 +262,24 @@ class WeightedLivePowerDisplayTests(unittest.TestCase):
             power_decimals=2))
         self.assertIn("13.64W / 12.84W / 12.94W", combined)
 
+    def test_heading_is_battery_status_and_one_word_when_the_readout_is_long(self):
+        persisted = measurement(power=13.6, approximate=True)
+        live = measurement(power=12.8, approximate=True)
+        weighted = measurement(power=12.9, approximate=True)
+        default = re.sub(r"\x1b\[[0-9;]*m", "", title_line(live))
+        self.assertTrue(default.startswith("BATTERY STATUS "), default)
+        two = re.sub(r"\x1b\[[0-9;]*m", "", title_line(
+            live, diagnostic_power=(persisted, live, weighted), show_persisted_power=True))
+        self.assertTrue(two.startswith("BATTERY ") and "~13.6W / ~12.8W" in two
+                        and "STATUS" not in two, two)
+        three = re.sub(r"\x1b\[[0-9;]*m", "", title_line(
+            live, diagnostic_power=(persisted, live, weighted),
+            show_persisted_power=True, show_weighted_power=True))
+        # three tokens leave no room for a heading at all (as before the rename);
+        # the readout itself stays whole
+        self.assertIn("~13.6W / ~12.8W / ~12.9W ", three)
+        self.assertNotIn("STATUS", three)
+
 
 class CompletedChargeDisplayTests(unittest.TestCase):
     @staticmethod
