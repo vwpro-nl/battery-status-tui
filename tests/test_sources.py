@@ -89,6 +89,15 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(measurement.percentage, 37.5)
         self.assertEqual(measurement.power_w, 8)
 
+    def test_full_battery_weighted_by_charge_times_voltage_stays_100(self):
+        # weight charge_full * voltage_now: 100 * w / w is 100.00000000000001 in float for this pair
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._supply(root / "BAT1", type="Battery", capacity="100", status="Full",
+                         charge_now="2982000", charge_full="2982000", voltage_now="17008000")
+            measurement = SysfsSource(root).read(100)
+        self.assertEqual(measurement.percentage, 100)
+
     def test_transient_optional_identity_loss_keeps_stable_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

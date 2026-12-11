@@ -244,6 +244,9 @@ def aggregate(raw: tuple[RawBatterySnapshot, ...], resolver: PowerResolver,
     full = [item.energy_full_wh or ((item.charge_full_ah or 0) * (item.voltage_now_v or 0)) for item in raw]
     weights = full if sum(full) > 0 else [1.0] * len(raw)
     percentage = sum(item.percentage * weight for item, weight in zip(raw, weights)) / sum(weights)
+    # a weighted mean lies between its inputs; float rounding (100 * w / w with w = charge_full * voltage_now)
+    # could give 100.00000000000001, which the collector rejects as outside 0..100
+    percentage = min(max(percentage, min(item.percentage for item in raw)), max(item.percentage for item in raw))
     state = "charging" if any(item.state == "charging" for item in raw) else "discharging" if any(item.state == "discharging" for item in raw) else raw[0].state
     methods, approximate = {item.method for item in readings}, any(item.approximate for item in readings)
     method = next(iter(methods)) if len(methods) == 1 else "mixed:" + "+".join(sorted(methods))
