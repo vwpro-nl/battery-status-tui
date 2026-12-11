@@ -103,11 +103,23 @@ def _parse_upower_devices(output: str) -> list[dict[str, str]]:
         if raw.startswith("Device:"):
             current = {"object-path": raw.partition(":")[2].strip()}
             devices.append(current)
+        elif current is not None and ":" not in raw and raw.strip() and "kind" not in current:
+            current["kind"] = raw.strip()             # the type line of the section: battery, line-power, ...
         elif current is not None and ":" in raw:
             key, _, value = raw.strip().partition(":")
             if key and value:
                 current[key.lower()] = value.strip().strip("'")
     return devices
+
+def _is_system_battery(item: dict[str, str]) -> bool:
+    """A system battery, never a line-power adapter (also "power supply: yes") or a peripheral: by the
+    type line of the section, or by the object path when a dump has no type line."""
+    if item.get("power supply") != "yes" or not item.get("native-path"):
+        return False
+    kind = item.get("kind")
+    if kind is not None:
+        return kind == "battery"
+    return "/battery_" in item.get("object-path", "")
 
 class UPowerSource:
     def __init__(self, runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run):
@@ -122,7 +134,7 @@ class UPowerSource:
         if result.returncode != 0:
             raise SourceUnavailable(result.stderr.strip() or "UPower returned no data")
         devices = _parse_upower_devices(result.stdout)
-        batteries = {item["native-path"]: item for item in devices if item.get("power supply") == "yes" and item.get("native-path")}
+        batteries = {item["native-path"]: item for item in devices if _is_system_battery(item)}
         lines = [item.get("online") for item in devices if "online" in item and "percentage" not in item]
         return batteries, None if not lines else any(value == "yes" for value in lines)
 

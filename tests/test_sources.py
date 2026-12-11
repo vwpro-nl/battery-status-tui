@@ -47,6 +47,23 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(measurement.time_to_empty_s, 8280)
         self.assertFalse(measurement.ac_online)
 
+    def test_upower_line_power_before_the_battery_is_not_taken_for_it(self):
+        dump = """Device: /org/freedesktop/UPower/devices/line_power_ACAD
+  native-path:          ACAD
+  power supply:         yes
+  line-power
+    warning-level:       none
+    online:              yes
+    icon-name:          'ac-adapter-symbolic'
+""" + UPOWER_DUMP.replace("  line-power\n    online:              no\n", "  power supply:         yes\n  line-power\n    online:              no\n")
+        class R(Result):
+            stdout = dump
+        source = UPowerSource(lambda *args, **kwargs: R())
+        measurement = source.read(now=100)
+        self.assertEqual((measurement.device, measurement.percentage), ("BAT0", 48))
+        self.assertTrue(measurement.ac_online)
+        self.assertEqual([raw.device for raw in source.read_raw(100)], ["BAT0"])
+
     def test_upower_raw_snapshot_preserves_health_fallbacks(self):
         raw = UPowerSource(lambda *args, **kwargs: Result()).read_raw(now=100)[0]
         self.assertEqual((raw.upower_energy_full_wh, raw.upower_energy_full_design_wh,
