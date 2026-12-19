@@ -1297,6 +1297,45 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(lines[2][graph_module.RIGHT_COLUMN_START:], " 0h19m")
         self.assertEqual(lines[3][graph_module.RIGHT_COLUMN_START:], "  full")
 
+    def test_not_charging_replaces_absurd_estimate_and_keeps_title(self):
+        # Reference laptop, 19 Dec 2026: sysfs "Not charging" at 0 % on mains,
+        # session still "charging"; showed "181d18h full" and the 7-cell label
+        # widened the row so the 62-column pane wrapped and lost its title.
+        session = Session(1, "charging", stamp(20), None, 0, None)
+        for current in (
+            Measurement(self.now, 0, "not charging", True, power_w=0.0),
+            Measurement(self.now, 40, "charging", True, power_w=0.0),
+        ):
+            lines = plain(render_dashboard(
+                current, self.history, session, Estimate(15_706_800, "test"), self.now,
+            )).splitlines()
+            self.assertTrue(lines[0].startswith("BATTERY STATUS  not charging"))
+            self.assertEqual(lines[2][graph_module.RIGHT_COLUMN_START:].strip(), "")
+            self.assertEqual(lines[3][graph_module.RIGHT_COLUMN_START:].strip(), "")
+            self.assertNotIn("181d", "\n".join(lines))
+            for line in lines:
+                self.assertLessEqual(len(line), graph_module.RIGHT_COLUMN_END + 1)
+
+    def test_charging_and_full_are_not_reported_as_not_charging(self):
+        self.assertFalse(graph_module.is_not_charging(
+            Measurement(self.now, 50, "charging", True, power_w=12.0)))
+        self.assertFalse(graph_module.is_not_charging(
+            Measurement(self.now, 100, "full", True, power_w=0.0)))
+        self.assertFalse(graph_module.is_not_charging(
+            Measurement(self.now, 50, "discharging", False, power_w=0.0)))
+        self.assertTrue(graph_module.is_not_charging(
+            Measurement(self.now, 50, "Not charging", True, power_w=None)))
+
+    def test_long_durations_fit_the_right_column(self):
+        self.assertEqual(graph_module.format_duration(99 * 86400 + 23 * 3600), "99d23h")
+        self.assertEqual(graph_module.format_duration(181 * 86400 + 18 * 3600), ">99d")
+        session = Session(1, "discharging", self.now, None, 91, None)
+        lines = plain(render_dashboard(
+            Measurement(self.now, 91, "discharging", False, power_w=0.1),
+            self.history, session, Estimate(181 * 86400, "test"), self.now,
+        )).splitlines()
+        self.assertEqual(lines[2][graph_module.RIGHT_COLUMN_START:], "  >99d")
+
     def test_axis_ticks_and_hour_labels_use_footer_text_style(self):
         raw_lines = render_dashboard(
             self.current, self.history, None, None, self.now, health_percent=65.2,

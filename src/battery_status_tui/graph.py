@@ -554,6 +554,10 @@ def format_duration(seconds: int | None) -> str:
     hours, minutes = divmod(total_minutes, 60)
     if hours >= 24:
         days, hours = divmod(hours, 24)
+        if days > 99:
+            # keep within the six-cell right column (``181d18h`` would widen the
+            # row past the pane and push the title line out of view)
+            return ">99d"
         return f"{days}d{hours}h"
     return f"{hours}h{minutes:02d}m"
 
@@ -589,6 +593,25 @@ def _style_battery(row: str, percentages: Sequence[object]) -> str:
     return "".join(pieces)
 
 
+NOT_CHARGING_LABEL = "not charging"
+ZERO_POWER_W = 0.05
+
+
+def is_not_charging(current: Measurement) -> bool:
+    """Connected but not charging: sysfs ``Not charging``, or ~0 W on mains.
+
+    No time estimate means anything then: a session trend or a near-zero rate
+    gives absurd horizons such as ``181d18h full``.
+    """
+    state = (current.state or "").strip().lower()
+    if state in {"full", "discharging"}:
+        return False
+    if state == "not charging":
+        return True
+    return (current.ac_online is True and current.power_w is not None
+            and abs(current.power_w) < ZERO_POWER_W)
+
+
 def _power_token(current: Measurement | None, decimals: int = 1) -> str:
     if current is None or current.power_w is None:
         return "--W"
@@ -601,7 +624,7 @@ def title_line(
     heading: str = "BATTERY STATUS", presentation_direction: str | None = None,
     diagnostic_power: tuple[Measurement, Measurement | None, Measurement | None] | None = None,
     show_persisted_power: bool = False, show_weighted_power: bool = False,
-    power_decimals: int = 1,
+    power_decimals: int = 1, status_note: str | None = None,
 ) -> str:
     direction = current.session_kind if presentation_direction is None else presentation_direction
     arrow = "↑" if direction == "charging" else "↓" if direction == "discharging" else "·"
@@ -641,6 +664,11 @@ def title_line(
         heading = heading.split(" ", 1)[0]
     canvas = [" "] * end
     _put(canvas, 0, heading)
+    note_start = len(heading) + 2
+    if status_note and note_start + len(status_note) < wattage_start:
+        _put(canvas, note_start, status_note)
+    else:
+        status_note = None
     _put(canvas, wattage_start, wattage)
     _put(canvas, arrow_column, arrow)
     _put(canvas, percentage_start, percentage)
@@ -685,6 +713,11 @@ def render_dashboard(
     power_decimals: int = 1, completed_charge_seconds: int | None = None,
     semantic_direction: str | None = None, eta_pending: bool = False,
 ) -> str:
+    not_charging = (completed_charge_seconds is None
+                    and is_not_charging(title_current or current))
+    if not_charging:
+        estimate = None
+        eta_pending = False
     marker_column = now_column(current, estimate)
     top, middle, bottom, percentages = _chart_rows_and_percentages(
         current, history, estimate, now, sleep_intervals, unknown_intervals)
@@ -692,7 +725,7 @@ def render_dashboard(
     shown_elapsed = completed_charge_seconds if completed_charge_seconds is not None else elapsed
     left_label = (("--" if eta_pending else format_duration(shown_elapsed))
                   .ljust(GRAPH_OFFSET))
-    if completed_charge_seconds is not None:
+    if completed_charge_seconds is not None or not_charging:
         right_label = ""
     elif eta_pending:
         right_label = "--"
@@ -704,18 +737,19 @@ def render_dashboard(
     left_meaning = "charge" if completed_charge_seconds is not None else (
         "" if eta_pending else "start" if elapsed is not None else "")
     target_direction = semantic_direction or current.session_kind
-    right_meaning = "full" if completed_charge_seconds is not None else (
+    right_meaning = "" if not_charging else "full" if completed_charge_seconds is not None else (
         "full" if target_direction == "charging" else "empty") if (
         target_direction in {"charging", "discharging"}
     ) else ""
     right_gap = " " * (RIGHT_COLUMN_START - (GRAPH_OFFSET + GRAPH_WIDTH))
-    right = lambda value: right_gap + value.rjust(RIGHT_COLUMN_WIDTH)
+    right = lambda value: right_gap + value[:RIGHT_COLUMN_WIDTH].rjust(RIGHT_COLUMN_WIDTH)
     health_value = "" if health_percent is None else f"{health_percent:.1f}%"
     return "\n".join(
         (
             title_line(title_current or current, power_profile, marker_column, heading,
                        presentation_direction, diagnostic_power,
-                       show_persisted_power, show_weighted_power, power_decimals),
+                       show_persisted_power, show_weighted_power, power_decimals,
+                       NOT_CHARGING_LABEL if not_charging else None),
             " " * GRAPH_OFFSET + _style_battery(top, percentages) + right(""),
             (f"{MUTED}{left_label}{RESET}{_style_battery(middle, percentages)}"
              f"{DIM}{right(right_label)}{RESET}"),

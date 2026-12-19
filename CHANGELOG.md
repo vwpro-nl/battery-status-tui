@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is loosely
 based on [Keep a Changelog](https://keepachangelog.com/). This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.1.2 — 2026-12-19
+
+### Fixed
+
+- With the charger connected but the battery not charging (sysfs
+  `Not charging`, or about 0 W on mains) the dashboard now shows
+  `not charging` in the title line instead of a time estimate. Before, a
+  stale charging trend gave nonsense such as `181d18h full`.
+- A duration of more than 99 days shows as `>99d`, and the right column is
+  cut to its six cells. A seven-cell label such as `181d18h` made the row
+  one cell too wide for a 62-column pane: it wrapped, and the title line
+  scrolled out of view.
+
 ## 1.1.1 — 2026-09-11
 
 ### Fixed
